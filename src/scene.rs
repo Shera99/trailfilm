@@ -65,14 +65,15 @@ impl<'a> Director<'a> {
             flight,
             fps,
             centre: terrain.world(middle.x, middle.y, 0.0),
-            near_distance: (extent * 0.2).clamp(2000.0, 8000.0),
+            // снимки из космоса — 10 м на точку: ближе этого склоны превращаются в кашу
+            near_distance: (extent * 0.45).clamp(3000.0, 9000.0),
             far_distance: 0.0,
             extent,
             heading: None,
             raise: None,
         };
         // у коротких прогулок общий вид всё равно отходит дальше, чтобы было видно гору
-        director.far_distance = director.fit(aspect).max(director.near_distance * 2.3);
+        director.far_distance = director.fit(aspect).max(director.near_distance * 1.4);
         director
     }
 

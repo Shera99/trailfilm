@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup default stable
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      # настоящий ролик на каждой системе: с загрузкой карт; его можно скачать и посмотреть
+      - run: cargo run --release --locked -- examples/matterhorn-loop.gpx --seconds 5 --size 540x960 -o sample.mp4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.os }}
+          path: sample.mp4
+          if-no-files-found: error

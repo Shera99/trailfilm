@@ -1,0 +1,66 @@
+name: Release
+
+# Тег v* собирает файлы для скачивания и складывает их в черновик выпуска.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          # Старая Ubuntu — чтобы программа запускалась и на прежних дистрибутивах.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup default stable && rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+        env:
+          # На Windows не требовать установленного Visual C++ Redistributable.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      - name: Pack
+        shell: bash
+        run: |
+          name=trailfilm-${{ matrix.target }}
+          mkdir "$name"
+          cp README.md LICENSE THIRD-PARTY-LICENSES.txt "$name/"
+          if [ "${{ runner.os }}" = Windows ]; then
+            cp target/${{ matrix.target }}/release/trailfilm.exe "$name/"
+            7z a "$name.zip" "$name"
+          else
+            cp target/${{ matrix.target }}/release/trailfilm "$name/"
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            trailfilm-*.tar.gz
+            trailfilm-*.zip
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum trailfilm-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" trailfilm-* SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "trailfilm ${GITHUB_REF_NAME#v}" \
+            --notes "Turn a GPX track into a 3D flyover video. Download the archive for your system, unpack it and run \`trailfilm track.gpx\`."
